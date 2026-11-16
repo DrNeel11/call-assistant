@@ -1,0 +1,27 @@
+{
+  "name": "call-assistant",
+  "version": "1.0.0",
+  "description": "Invisible-to-screen-share overlay that listens to system audio and shows AI answers",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.local.callassistant",
+    "productName": "Call Assistant",
+    "mac": {
+      "target": "dmg",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Used to transcribe your microphone.",
+        "NSAudioCaptureUsageDescription": "Used to listen to call audio."
+      }
+    },
+    "win": { "target": "nsis" }
+  }
+}

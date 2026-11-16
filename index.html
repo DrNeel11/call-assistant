@@ -1,0 +1,376 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Call Assistant</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src wss://api.deepgram.com" />
+<style>
+  :root {
+    --bg: rgba(0,0,0,.95); --panel: rgba(255,255,255,.04); --line: rgba(255,255,255,.08);
+    --text: #f2f2f2; --muted: #999999; --accent: #ffffff; --accent2: #cfcfcf; --danger: #ffffff; --ok: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; color: var(--text);
+    font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+  #app { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+
+  /* header */
+  header { -webkit-app-region: drag; user-select: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .pill { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 8px; border-radius: 999px; background: var(--panel); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555555; transition: .2s; }
+  .live .dot { background: var(--danger); box-shadow: 0 0 0 0 rgba(255,255,255,.6); animation: ping 1.6s infinite; }
+  .busy .dot { background: var(--accent); animation: none; }
+  @keyframes ping { 70% { box-shadow: 0 0 0 7px rgba(255,255,255,0); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
+  .meter { flex: 1; height: 4px; border-radius: 4px; background: var(--panel); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .08s; }
+  .icon { -webkit-app-region: no-drag; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+  .icon:hover { background: var(--panel); color: var(--text); }
+  .icon svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* feed */
+  #feed { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
+  ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+  .turn { display: flex; flex-direction: column; gap: 6px; animation: in .18s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+  #feed { padding: 10px 12px; gap: 8px; }
+  .ans { padding: 9px 12px; font-size: 13px; line-height: 1.42; }
+  .ans ul { margin: 2px 0; padding-left: 16px; } .ans li { margin: 1px 0; }
+  .heard { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .heard { color: var(--muted); font-size: 12px; padding: 0 4px; }
+  .heard b { color: #c4c4c4; font-weight: 600; margin-right: 6px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+  .ans { position: relative; padding: 11px 13px; border-radius: 14px; border: 1px solid rgba(255,255,255,.22);
+    background: rgba(255,255,255,.07); }
+  .ans.typing::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--accent); border-radius: 2px; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .ans ul { margin: 4px 0; padding-left: 18px; } .ans li { margin: 2px 0; }
+  .ans code { background: rgba(255,255,255,.1); padding: 1px 5px; border-radius: 5px; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+  .ans pre { background: rgba(0,0,0,.35); padding: 9px 11px; border-radius: 9px; overflow-x: auto; margin: 6px 0; }
+  .ans pre code { background: none; padding: 0; }
+  .ans b { color: #fff; }
+  .copy { position: absolute; top: 6px; right: 6px; opacity: 0; font-size: 11px; padding: 2px 7px; border: 0; border-radius: 6px; background: rgba(255,255,255,.12); color: var(--text); cursor: pointer; }
+  .ans:hover .copy { opacity: 1; }
+  .dots span { display: inline-block; width: 5px; height: 5px; margin-right: 3px; border-radius: 50%; background: var(--muted); animation: bounce 1s infinite; }
+  .dots span:nth-child(2) { animation-delay: .15s; } .dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 40% { transform: translateY(-4px); background: var(--accent); } }
+  .err { color: #fff; font-size: 12px; padding: 8px 11px; border-radius: 10px; background: rgba(255,255,255,.08); border: 1px dashed rgba(255,255,255,.4); }
+
+  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 290px; }
+  .empty h3 { margin: 0 0 6px; color: var(--text); font-size: 15px; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin-top: 14px; text-align: left; font-size: 12px; }
+  kbd { font: 11px ui-monospace, Menlo, Consolas, monospace; background: var(--panel); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; color: #d0d0d0; }
+
+  #live { padding: 6px 16px; font-size: 12px; color: var(--muted); font-style: italic; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+  /* bottom bar */
+  .bar { display: flex; gap: 8px; align-items: center; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+  #listen { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 14px; border: 0; border-radius: 12px; cursor: pointer; font: 600 13px inherit; color: #000;
+    background: #fff; color: #000; }
+  #listen.on { background: #000; color: #fff; box-shadow: inset 0 0 0 1px #fff; }
+  #listen:hover { filter: brightness(1.08); }
+  #q { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; color: var(--text); font: inherit; outline: none; }
+  #q:focus { border-color: rgba(255,255,255,.5); }
+
+  /* settings */
+  #settings { position: absolute; inset: 0; background: var(--bg); transform: translateX(100%); transition: transform .22s ease; display: flex; flex-direction: column; z-index: 5; }
+  #settings.open { transform: none; }
+  #settings .head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; font-weight: 600; border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+  #settings .body { flex: 1; overflow-y: auto; padding: 4px 14px 14px; }
+  .sec { margin-top: 16px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  label.f { display: block; margin-top: 10px; font-size: 12px; color: #c4c4c4; }
+  .f input[type=text], .f input[type=password], .f select, .f textarea { width: 100%; margin-top: 4px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: inherit; outline: none; }
+  .f input:focus, .f textarea:focus, .f select:focus { border-color: rgba(255,255,255,.5); }
+  .f textarea { height: 78px; resize: vertical; }
+  .f input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 12.5px; color: #c4c4c4; }
+  .save { margin: 14px; padding: 10px; border: 0; border-radius: 12px; font: 600 13px inherit; color: #000; cursor: pointer; background: #fff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="pill" id="pill"><span class="dot"></span><span id="status">Idle</span></div>
+    <div class="meter"><i id="lvl"></i></div>
+    <button class="icon" id="btnClear" title="Clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+    <button class="icon" id="btnSettings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <div id="feed">
+    <div class="empty" id="empty">
+      <h3>Ready when you are</h3>
+      Hit <b>Listen</b> and I'll answer questions as soon as they're asked.
+      <div class="keys">
+        <kbd id="k1">Ctrl+Shift+Space</kbd><span>Start / stop</span>
+        <kbd id="k2">Ctrl+Shift+H</kbd><span>Hide / show</span>
+        <kbd id="k3">Ctrl+Shift+C</kbd><span>Click-through</span>
+        <kbd id="k4">Ctrl+Shift+A</kbd><span>Answer latest now</span>
+        <kbd id="k5">Ctrl+Shift+←↑↓→</kbd><span>Move window</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="live" hidden></div>
+
+  <div class="bar">
+    <button id="listen"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg><span id="listenTxt">Listen</span></button>
+    <input id="q" placeholder="Or type a question…" autocomplete="off" />
+  </div>
+
+  <div id="settings">
+    <div class="head"><span>Settings</span><button class="icon" id="btnBack" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="body">
+      <div class="sec">AI</div>
+      <label class="f">Answer with<select id="provider"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
+      <label class="f">Gemini API key (needed for audio)<input id="geminiKey" type="password" placeholder="AIza…" /></label>
+      <label class="f">Deepgram API key (optional — real-time speech-to-text, much faster)<input id="deepgramKey" type="password" placeholder="deepgram.com → free credit" /></label>
+      <label class="f">Gemini model<input id="geminiModel" type="text" /></label>
+      <label class="f">Anthropic API key (for Claude)<input id="anthropicKey" type="password" placeholder="sk-ant-…" /></label>
+      <label class="f">Claude model<input id="claudeModel" type="text" /></label>
+
+      <div class="sec">Listening</div>
+      <label class="f">Reply after a pause of <b id="sm"></b> ms <small>(lower = faster)</small><input id="silenceMs" type="range" min="300" max="1500" step="50" /></label>
+      <label class="f">Max speech per request: <b id="mu"></b>s<input id="maxUtterance" type="range" min="5" max="30" step="1" /></label>
+      <div class="row"><span>Also capture my microphone</span><input id="useMic" type="checkbox" /></div>
+
+      <div class="sec">Look</div>
+      <label class="f">Opacity <b id="op"></b><input id="opacity" type="range" min="0.4" max="1" step="0.05" /></label>
+
+      <div class="sec">Behaviour</div>
+      <label class="f">Instructions / your background<textarea id="context"></textarea></label>
+    </div>
+    <button class="save" id="btnSave">Save</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const isMac = navigator.platform.toLowerCase().includes('mac');
+if (isMac) for (let i = 1; i <= 5; i++) $('k' + i).textContent = $('k' + i).textContent.replace('Ctrl', 'Cmd');
+
+let settings = {}, listening = false, audioCtx = null, rawStream = null, node = null;
+const history = [];
+let seq = 0;
+
+function setStatus(t, cls) { $('status').textContent = t; $('pill').className = 'pill ' + (cls || ''); }
+function idleStatus() { setStatus(listening ? 'Listening' : 'Idle', listening ? 'live' : ''); }
+
+/* ---------- tiny markdown ---------- */
+function esc(s) { return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+function plainMath(s) { // models sometimes emit LaTeX; show it as readable text
+  return s.replace(/\$+/g, '').replace(/\\mathcal\{(\w+)\}/g, '$1').replace(/\\mathcal(\w)/g, '$1')
+    .replace(/\\times/g, '×').replace(/\\cdot/g, '·').replace(/\\log/g, 'log').replace(/\\(?:left|right)/g, '').replace(/\\[(){}]/g, '');
+}
+function md(src) {
+  src = plainMath(src);
+  const blocks = [];
+  src = src.replace(/```(?:\w+)?\n?([\s\S]*?)(```|$)/g, (_, c) => { blocks.push(c.replace(/\n$/, '')); return `\u0000${blocks.length - 1}\u0000`; });
+  let out = '', inList = false;
+  for (let line of esc(src).split('\n')) {
+    const li = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/);
+    if (li) { if (!inList) { out += '<ul>'; inList = true; } out += `<li>${inline(li[1])}</li>`; }
+    else { if (inList) { out += '</ul>'; inList = false; } out += line.trim() ? `<div>${inline(line)}</div>` : ''; }
+  }
+  if (inList) out += '</ul>';
+  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${esc(blocks[i])}</code></pre>`);
+}
+function inline(s) { return s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>'); }
+
+/* ---------- feed ---------- */
+function scroll() { $('feed').scrollTop = 0; } // only the newest turn is shown, always read from the top
+function newTurn(label) {
+  $('feed').innerHTML = ''; // show just the latest question + answer: no scrolling through old ones
+  const t = document.createElement('div'); t.className = 'turn';
+  t.innerHTML = `<div class="heard" hidden><b>${label}</b><span></span></div><div class="ans typing"><div class="dots"><span></span><span></span><span></span></div></div>`;
+  $('feed').appendChild(t); scroll();
+  const ans = t.querySelector('.ans');
+  return { t, heard: t.querySelector('.heard'), heardTxt: t.querySelector('.heard span'), ans, raw: '' };
+}
+const turns = new Map();
+function showError(msg) {
+  $('empty')?.remove();
+  const d = document.createElement('div'); d.className = 'err'; d.textContent = msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  $('feed').appendChild(d); scroll();
+}
+function render(turn, { transcript, answer, done }) {
+  if (transcript !== undefined && transcript) { turn.heard.hidden = false; turn.heardTxt.textContent = transcript; }
+  if (answer) {
+    turn.raw = answer;
+    turn.ans.innerHTML = md(answer) + '<button class="copy">Copy</button>';
+    turn.ans.querySelector('.copy').onclick = () => { navigator.clipboard.writeText(turn.raw); };
+  }
+  if (done) {
+    turn.ans.classList.remove('typing');
+    if (turn.heardTxt.textContent) history.push(turn.heardTxt.textContent);
+    if (!answer) { if (!transcript) turn.t.remove(); else turn.ans.remove(); } // nothing said / nothing to answer
+    idleStatus();
+  } else setStatus('Answering…', 'busy');
+  scroll();
+}
+api.on('chunk', msg => { const t = turns.get(msg.id); if (t) render(t, msg); });
+
+/* ---------- audio capture + voice activity detection ---------- */
+function wav16(chunks, rate) {
+  let n = 0; for (const c of chunks) n += c.length;
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44; for (const c of chunks) for (let i = 0; i < c.length; i++) { const s = Math.max(-1, Math.min(1, c[i])); v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); o += 2; }
+  return buf;
+}
+function toB64(buf) {
+  let s = ''; const b = new Uint8Array(buf);
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function sendUtterance(frames, rate) {
+  const id = ++seq;
+  const turn = newTurn('Heard'); turns.set(id, turn);
+  setStatus('Thinking…', 'busy');
+  api.processAudio({ id, b64: toB64(wav16(frames, rate)), history: history.slice(-12) })
+    .catch(e => { turn.t.remove(); turns.delete(id); showError(e.message); idleStatus(); });
+}
+
+/* ---------- Deepgram streaming STT (fast path) ---------- */
+let dg = null, dgPending = '';
+function connectDeepgram(key) {
+  const url = 'wss://api.deepgram.com/v1/listen?model=nova-3&encoding=linear16&sample_rate=16000&channels=1' +
+    '&interim_results=true&endpointing=250&utterance_end_ms=1000&smart_format=true';
+  const ws = new WebSocket(url, ['token', key]);
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === 'Results') {
+      const t = (m.channel?.alternatives?.[0]?.transcript || '').trim();
+      if (m.is_final && t) dgPending += (dgPending ? ' ' : '') + t;
+      const shown = m.is_final ? dgPending : (dgPending + ' ' + t).trim();
+      $('live').hidden = !shown; $('live').textContent = shown;
+      if (m.speech_final) commitDg();
+    } else if (m.type === 'UtteranceEnd') commitDg();
+  };
+  ws.onclose = ev => {
+    if (listening && dg === ws) {
+      if (ev.code === 1008 || ev.code === 4001) { showError('Deepgram rejected the API key.'); stop(); }
+      else setTimeout(() => { if (listening && dg === ws) dg = connectDeepgram(key); }, 500);
+    }
+  };
+  return ws;
+}
+function commitDg() {
+  const text = dgPending.trim(); dgPending = ''; $('live').hidden = true;
+  if (text.split(/\s+/).length < 2 && text.length < 6) return; // ignore "uh", "ok"
+  const id = ++seq; const turn = newTurn('Heard'); turns.set(id, turn);
+  turn.heard.hidden = false; turn.heardTxt.textContent = text;
+  setStatus('Thinking…', 'busy');
+  api.answerText({ id, transcript: text, history: history.slice(-12) })
+    .catch(e => { turn.t.remove(); turns.delete(id); showError(e.message); idleStatus(); });
+}
+function sendPcm(f) {
+  if (!dg || dg.readyState !== 1) return;
+  const b = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) { const s = Math.max(-1, Math.min(1, f[i])); b[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
+  dg.send(b.buffer);
+}
+
+async function start() {
+  try {
+    settings = await api.getSettings();
+    const sys = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    sys.getVideoTracks().forEach(t => { t.stop(); sys.removeTrack(t); });
+    if (!sys.getAudioTracks().length) throw new Error('No system audio available (macOS: allow Screen Recording, needs macOS 13+).');
+    rawStream = sys;
+    const RATE = 16000;
+    audioCtx = new AudioContext({ sampleRate: RATE });
+    const mix = audioCtx.createGain();
+    audioCtx.createMediaStreamSource(sys).connect(mix);
+    if (settings.useMic) {
+      try { audioCtx.createMediaStreamSource(await navigator.mediaDevices.getUserMedia({ audio: true })).connect(mix); }
+      catch (e) { showError('Mic unavailable: ' + e.message); }
+    }
+
+    const FRAME = 1024, frameMs = FRAME / RATE * 1000;
+    node = audioCtx.createScriptProcessor(FRAME, 1, 1);
+    const mute = audioCtx.createGain(); mute.gain.value = 0;
+    mix.connect(node); node.connect(mute); mute.connect(audioCtx.destination);
+
+    let noise = 0.004, speaking = false, silent = 0, voiced = 0, total = 0;
+    let pre = [], utter = [];
+    node.onaudioprocess = e => {
+      const f = new Float32Array(e.inputBuffer.getChannelData(0));
+      let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i] * f[i];
+      const rms = Math.sqrt(sum / f.length);
+      $('lvl').style.width = Math.min(100, rms * 600) + '%';
+      if (dg) { sendPcm(f); return; } // streaming STT: no local endpointing needed
+      const thr = Math.max(0.012, noise * 3.5);
+      const loud = rms > thr;
+      if (!speaking) {
+        noise = noise * 0.97 + rms * 0.03;
+        pre.push(f); if (pre.length > 6) pre.shift();       // ~0.4s pre-roll so word starts aren't clipped
+        if (loud) { speaking = true; utter = [...pre]; pre = []; silent = 0; voiced = 1; total = utter.length; }
+      } else {
+        utter.push(f); total++;
+        if (loud) { voiced++; silent = 0; } else silent += frameMs;
+        const tooLong = total * frameMs >= settings.maxUtterance * 1000;
+        if (silent >= settings.silenceMs || tooLong) {
+          const keep = voiced * frameMs >= 350;            // ignore clicks/blips
+          if (keep) sendUtterance(utter, RATE);
+          speaking = false; utter = []; voiced = 0; total = 0; silent = 0;
+        }
+      }
+    };
+    listening = true;
+    if (settings.deepgramKey) dg = connectDeepgram(settings.deepgramKey.trim());
+    $('listen').classList.add('on'); $('listenTxt').textContent = 'Stop'; idleStatus();
+  } catch (e) { showError(e.message); stop(); }
+}
+
+function stop() {
+  listening = false;
+  if (dg) { try { dg.send(JSON.stringify({ type: 'CloseStream' })); dg.close(); } catch {} dg = null; dgPending = ''; $('live').hidden = true; }
+  try { node && (node.onaudioprocess = null); } catch {}
+  rawStream?.getTracks().forEach(t => t.stop());
+  audioCtx?.close(); audioCtx = null; rawStream = null; node = null;
+  $('lvl').style.width = '0'; $('listen').classList.remove('on'); $('listenTxt').textContent = 'Listen'; idleStatus();
+}
+
+function ask(text) {
+  const id = ++seq; const turn = newTurn('You'); turns.set(id, turn);
+  turn.heard.hidden = false; turn.heardTxt.textContent = text;
+  api.askText({ id, text, history: history.slice(-12) }).catch(e => { turn.t.remove(); showError(e.message); idleStatus(); });
+}
+function askNow() {
+  const last = history.slice(-3).join(' ');
+  if (!last) return showError('Nothing heard yet.');
+  ask(last);
+}
+
+$('listen').onclick = () => listening ? stop() : start();
+$('btnClear').onclick = () => { $('feed').innerHTML = ''; history.length = 0; turns.clear(); };
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) { ask(e.target.value.trim()); e.target.value = ''; } });
+api.on('toggle-listen', () => listening ? stop() : start());
+api.on('ask-now', askNow);
+api.on('click-through', on => on ? setStatus('Click-through', 'busy') : idleStatus());
+
+/* ---------- settings ---------- */
+const fields = ['provider','geminiKey','deepgramKey','geminiModel','anthropicKey','claudeModel','silenceMs','maxUtterance','opacity','context'];
+const live = (id, out) => $(id).addEventListener('input', e => $(out).textContent = e.target.value);
+live('silenceMs', 'sm'); live('maxUtterance', 'mu'); live('opacity', 'op');
+$('btnSettings').onclick = async () => {
+  settings = await api.getSettings();
+  fields.forEach(f => $(f).value = settings[f]);
+  $('useMic').checked = settings.useMic;
+  $('sm').textContent = settings.silenceMs; $('mu').textContent = settings.maxUtterance; $('op').textContent = settings.opacity;
+  $('settings').classList.add('open');
+};
+$('btnBack').onclick = () => $('settings').classList.remove('open');
+$('btnSave').onclick = async () => {
+  const s = {}; fields.forEach(f => s[f] = $(f).value);
+  ['silenceMs','maxUtterance','opacity'].forEach(k => s[k] = +s[k]);
+  s.useMic = $('useMic').checked;
+  await api.saveSettings(s); settings = { ...settings, ...s }; $('btnBack').click();
+  if (listening) { stop(); start(); }
+};
+api.getSettings().then(s => settings = s);
+</script>
+</body>
+</html>
