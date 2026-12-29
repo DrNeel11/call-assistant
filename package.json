@@ -6,7 +6,8 @@
   "scripts": {
     "start": "electron .",
     "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "dist:win": "electron-builder --win",
+    "deploy": "./scripts/deploy-mac.sh"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -18,10 +19,19 @@
     "mac": {
       "target": "dmg",
       "extendInfo": {
+        "LSUIElement": true,
         "NSMicrophoneUsageDescription": "Used to transcribe your microphone.",
         "NSAudioCaptureUsageDescription": "Used to listen to call audio."
       }
     },
-    "win": { "target": "nsis" }
+    "win": {
+      "target": "nsis"
+    }
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  },
+  "dependencies": {
+    "katex": "^0.19.1"
   }
 }

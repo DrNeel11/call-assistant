@@ -2,8 +2,8 @@
 <html>
 <head>
 <meta charset="utf-8" />
-<title>Call Assistant</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src wss://api.deepgram.com" />
+<title>Chrome</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src wss://generativelanguage.googleapis.com" />
 <style>
   :root {
     --bg: rgba(0,0,0,.95); --panel: rgba(255,255,255,.04); --line: rgba(255,255,255,.08);
@@ -16,6 +16,8 @@
     border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 
   /* header */
+  /* always the normal arrow: never the text I-beam, even over selectable text and buttons */
+  *, *::before, *::after { cursor: default !important; }
   header { -webkit-app-region: drag; user-select: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   .pill { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 8px; border-radius: 999px; background: var(--panel); font-size: 12px; color: var(--muted); white-space: nowrap; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #555555; transition: .2s; }
@@ -29,27 +31,40 @@
   .icon svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
   /* feed */
-  #feed { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
+  #feed { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: auto; }
   ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
   .turn { display: flex; flex-direction: column; gap: 6px; animation: in .18s ease-out; }
   @keyframes in { from { opacity: 0; transform: translateY(4px); } }
   #feed { padding: 10px 12px; gap: 8px; }
   .ans { padding: 9px 12px; font-size: 13px; line-height: 1.42; }
   .ans ul { margin: 2px 0; padding-left: 16px; } .ans li { margin: 1px 0; }
-  .heard { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .heard { color: var(--muted); font-size: 12px; padding: 0 4px; }
+  /* chat layout: what I say / type → right bubble; AI replies → left bubble */
+  .heard { align-self: flex-end; max-width: 85%; text-align: left; color: var(--text); font-size: 12.5px; padding: 7px 12px; border-radius: 14px 14px 4px 14px; background: rgba(255,255,255,.16); }
   .heard b { color: #c4c4c4; font-weight: 600; margin-right: 6px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
-  .ans { position: relative; padding: 11px 13px; border-radius: 14px; border: 1px solid rgba(255,255,255,.22);
+  .ans { align-self: flex-start; max-width: 92%; position: relative; padding: 11px 13px; border-radius: 14px 14px 14px 4px; border: 1px solid rgba(255,255,255,.22);
     background: rgba(255,255,255,.07); }
+  .ans::before { content: "AI"; display: block; margin-bottom: 3px; color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; }
   .ans.typing::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--accent); border-radius: 2px; animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   .ans ul { margin: 4px 0; padding-left: 18px; } .ans li { margin: 2px 0; }
   .ans code { background: rgba(255,255,255,.1); padding: 1px 5px; border-radius: 5px; font: 12px ui-monospace, Menlo, Consolas, monospace; }
-  .ans pre { background: rgba(0,0,0,.35); padding: 9px 11px; border-radius: 9px; overflow-x: auto; margin: 6px 0; }
+  .ans pre { background: rgba(0,0,0,.35); padding: 9px 11px; border-radius: 9px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ans, .heard, .err { overflow-wrap: anywhere; min-width: 0; }
+  .turn { min-width: 0; }
   .ans pre code { background: none; padding: 0; }
   .ans b { color: #fff; }
+  .ans .math { margin: 6px 0; font-size: 1.15em; text-align: left; overflow-wrap: normal; }
+  .ans .katex-display { margin: 4px 0; text-align: left; } .ans .katex-display > .katex { text-align: left; }
+  .ans .sec { font-weight: 700; color: #fff; margin-top: 8px; }
+  .nav { position: sticky; top: -1px; z-index: 5; display: flex; flex-wrap: wrap; gap: 5px; margin: -4px -6px 8px; padding: 5px 54px 6px 6px; background: #1b1b1b; border-radius: 10px; }
+  .nav button.on { background: #fff; color: #000; }
+  .nav button { font: 600 11px inherit; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  .nav button:hover { background: #fff; color: #000; }
   .copy { position: absolute; top: 6px; right: 6px; opacity: 0; font-size: 11px; padding: 2px 7px; border: 0; border-radius: 6px; background: rgba(255,255,255,.12); color: var(--text); cursor: pointer; }
   .ans:hover .copy { opacity: 1; }
+  .copy { z-index: 6; }
+  #fu { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 20; padding: 6px 14px; border: 0; border-radius: 999px; background: #fff; color: #000; font: 600 12px inherit; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  .ans.fu::before { content: "AI · follow-up"; }
   .dots span { display: inline-block; width: 5px; height: 5px; margin-right: 3px; border-radius: 50%; background: var(--muted); animation: bounce 1s infinite; }
   .dots span:nth-child(2) { animation-delay: .15s; } .dots span:nth-child(3) { animation-delay: .3s; }
   @keyframes bounce { 40% { transform: translateY(-4px); background: var(--accent); } }
@@ -63,6 +78,8 @@
   #live { padding: 6px 16px; font-size: 12px; color: var(--muted); font-style: italic; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
   /* bottom bar */
   .bar { display: flex; gap: 8px; align-items: center; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+  #micBtn { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--muted); font: 600 12px inherit; }
+  #micBtn.on { background: #fff; color: #000; }
   #listen { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 14px; border: 0; border-radius: 12px; cursor: pointer; font: 600 13px inherit; color: #000;
     background: #fff; color: #000; }
   #listen.on { background: #000; color: #fff; box-shadow: inset 0 0 0 1px #fff; }
@@ -84,12 +101,17 @@
   .row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 12.5px; color: #c4c4c4; }
   .save { margin: 14px; padding: 10px; border: 0; border-radius: 12px; font: 600 13px inherit; color: #000; cursor: pointer; background: #fff; }
 </style>
+  <link rel="stylesheet" href="node_modules/katex/dist/katex.min.css">
+  <script src="node_modules/katex/dist/katex.min.js"></script>
 </head>
 <body>
 <div id="app">
   <header>
     <div class="pill" id="pill"><span class="dot"></span><span id="status">Idle</span></div>
     <div class="meter"><i id="lvl"></i></div>
+    <button class="icon" id="btnPrevA" title="Previous answer (Ctrl+Alt+[)"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button class="icon" id="btnNextA" title="Next answer (Ctrl+Alt+])"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="icon" id="btnLatestA" title="Jump to latest answer"><svg viewBox="0 0 24 24"><path d="M6 5l6 6 6-6M6 13l6 6 6-6"/></svg></button>
     <button class="icon" id="btnClear" title="Clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
     <button class="icon" id="btnSettings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </header>
@@ -101,18 +123,26 @@
       <div class="keys">
         <kbd id="k1">Ctrl+Shift+Space</kbd><span>Start / stop</span>
         <kbd id="k2">Ctrl+Shift+H</kbd><span>Hide / show</span>
-        <kbd id="k3">Ctrl+Shift+C</kbd><span>Click-through</span>
+        <kbd id="k3">Ctrl+Shift+K</kbd><span>Click-through</span>
         <kbd id="k4">Ctrl+Shift+A</kbd><span>Answer latest now</span>
+        <kbd id="k6">Ctrl+Shift+M</kbd><span>Mic on / off (my voice = context only)</span>
+        <kbd id="k7">Ctrl+Shift+P</kbd><span>Answer copied question</span>
+        <kbd id="k8">Ctrl+Shift+S</kbd><span>Answer what's on my screen</span>
+        <kbd id="k10">Ctrl+Alt+N / B</kbd><span>Next / previous section (brute force, code…)</span>
+        <kbd id="k11">Ctrl+Alt+[ / ]</kbd><span>Previous / next answer</span>
+        <kbd id="k9">Ctrl+Alt+↑ / ↓</kbd><span>Scroll answers (window stays put)</span>
         <kbd id="k5">Ctrl+Shift+←↑↓→</kbd><span>Move window</span>
       </div>
     </div>
   </div>
 
+  <button id="fu" hidden>↓ Follow-up answer</button>
   <div id="live" hidden></div>
 
   <div class="bar">
     <button id="listen"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg><span id="listenTxt">Listen</span></button>
-    <input id="q" placeholder="Or type a question…" autocomplete="off" />
+    <button id="micBtn" title="Mic on/off (Ctrl+Shift+M)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg><span id="micTxt">Mic off</span></button>
+    <input id="q" placeholder="Or type / paste a question…" autocomplete="off" />
   </div>
 
   <div id="settings">
@@ -121,21 +151,25 @@
       <div class="sec">AI</div>
       <label class="f">Answer with<select id="provider"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
       <label class="f">Gemini API key (needed for audio)<input id="geminiKey" type="password" placeholder="AIza…" /></label>
-      <label class="f">Deepgram API key (optional — real-time speech-to-text, much faster)<input id="deepgramKey" type="password" placeholder="deepgram.com → free credit" /></label>
       <label class="f">Gemini model<input id="geminiModel" type="text" /></label>
       <label class="f">Anthropic API key (for Claude)<input id="anthropicKey" type="password" placeholder="sk-ant-…" /></label>
       <label class="f">Claude model<input id="claudeModel" type="text" /></label>
 
       <div class="sec">Listening</div>
-      <label class="f">Reply after a pause of <b id="sm"></b> ms <small>(lower = faster)</small><input id="silenceMs" type="range" min="300" max="1500" step="50" /></label>
-      <label class="f">Max speech per request: <b id="mu"></b>s<input id="maxUtterance" type="range" min="5" max="30" step="1" /></label>
-      <div class="row"><span>Also capture my microphone</span><input id="useMic" type="checkbox" /></div>
+      <label class="f">Start replying after a pause of <b id="sm"></b> ms <small>(lower = faster; if you keep talking it cancels and waits)</small><input id="silenceMs" type="range" min="300" max="4000" step="50" /></label>
+      <label class="f">Max speech per request: <b id="mu"></b>s<input id="maxUtterance" type="range" min="5" max="60" step="1" /></label>
+      <div class="row"><span>Capture my microphone (as context only, never answered)</span><input id="useMic" type="checkbox" /></div>
 
       <div class="sec">Look</div>
       <label class="f">Opacity <b id="op"></b><input id="opacity" type="range" min="0.4" max="1" step="0.05" /></label>
 
       <div class="sec">Behaviour</div>
       <label class="f">Instructions / your background<textarea id="context"></textarea></label>
+      <label class="f">Project fact sheet (details of each project)<textarea id="projects" rows="8"></textarea></label>
+      <label class="f">My paper (for questions about it)<textarea id="paper" rows="8"></textarea></label>
+      <label class="f">Story bank (real STAR stories for behavioural questions)<textarea id="stories" rows="8"></textarea></label>
+      <label class="f">Job description (role you're interviewing for)<textarea id="job" rows="6"></textarea></label>
+      <label class="f">Resume (used to answer questions about you)<textarea id="resume" rows="8"></textarea></label>
     </div>
     <button class="save" id="btnSave">Save</button>
   </div>
@@ -144,7 +178,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const isMac = navigator.platform.toLowerCase().includes('mac');
-if (isMac) for (let i = 1; i <= 5; i++) $('k' + i).textContent = $('k' + i).textContent.replace('Ctrl', 'Cmd');
+if (isMac) for (let i = 1; i <= 11; i++) $('k' + i).textContent = $('k' + i).textContent.replace('Ctrl', 'Cmd');
 
 let settings = {}, listening = false, audioCtx = null, rawStream = null, node = null;
 const history = [];
@@ -160,9 +194,12 @@ function plainMath(s) { // models sometimes emit LaTeX; show it as readable text
     .replace(/\\times/g, '×').replace(/\\cdot/g, '·').replace(/\\log/g, 'log').replace(/\\(?:left|right)/g, '').replace(/\\[(){}]/g, '');
 }
 function md(src) {
-  src = plainMath(src);
-  const blocks = [];
+  const blocks = [], maths = [];
+  if (((src.match(/\$\$/g) || []).length) % 2) src = src.slice(0, src.lastIndexOf('$$')); // unfinished formula while streaming: wait for it
   src = src.replace(/```(?:\w+)?\n?([\s\S]*?)(```|$)/g, (_, c) => { blocks.push(c.replace(/\n$/, '')); return `\u0000${blocks.length - 1}\u0000`; });
+  src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => { maths.push([t.trim(), true]); return `\u0001${maths.length - 1}\u0001`; })
+           .replace(/\$([^$\n]{1,80}?)\$/g, (m, t) => { if (/^\s|\s$/.test(t) || (/^\d/.test(t) && !/[=\\^_{}\/]/.test(t))) return m; maths.push([t, false]); return `\u0001${maths.length - 1}\u0001`; });
+  src = plainMath(src);
   let out = '', inList = false;
   for (let line of esc(src).split('\n')) {
     const li = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/);
@@ -170,40 +207,91 @@ function md(src) {
     else { if (inList) { out += '</ul>'; inList = false; } out += line.trim() ? `<div>${inline(line)}</div>` : ''; }
   }
   if (inList) out += '</ul>';
-  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${esc(blocks[i])}</code></pre>`);
+  const tex = (t, d) => { try { return window.katex ? katex.renderToString(t, { displayMode: d, throwOnError: false, output: 'html' }) : esc(t); } catch { return esc(t); } };
+  return out.replace(/\u0001(\d+)\u0001/g, (_, i) => maths[i][1] ? `<div class="math">${tex(maths[i][0], true)}</div>` : tex(maths[i][0], false))
+            .replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${esc(blocks[i])}</code></pre>`);
 }
 function inline(s) { return s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>'); }
 
 /* ---------- feed ---------- */
-function scroll() { $('feed').scrollTop = 0; } // only the newest turn is shown, always read from the top
+// No auto-scrolling while text streams in. A new turn scrolls into view ONCE (its top), then you stay where you are.
+function revealTurn(t) { if (!t.hidden && !t.dataset.scrolled) { t.dataset.scrolled = '1'; t.scrollIntoView({ block: 'start' }); } }
+// A follow-up answer appears below without moving the screen; this pill lets you jump to it.
+let fuTurn = null, fuTimer = null;
+function offerFollowup(t) {
+  const r = t.getBoundingClientRect(), f = $('feed').getBoundingClientRect();
+  if (r.top < f.bottom - 40) return;                 // already on screen
+  fuTurn = t; $('fu').hidden = false; clearTimeout(fuTimer); fuTimer = setTimeout(() => $('fu').hidden = true, 12000);
+}
 function newTurn(label) {
-  $('feed').innerHTML = ''; // show just the latest question + answer: no scrolling through old ones
+  $('empty')?.remove(); // keep earlier turns; new ones append below
   const t = document.createElement('div'); t.className = 'turn';
   t.innerHTML = `<div class="heard" hidden><b>${label}</b><span></span></div><div class="ans typing"><div class="dots"><span></span><span></span><span></span></div></div>`;
-  $('feed').appendChild(t); scroll();
+  $('feed').appendChild(t); revealTurn(t);
   const ans = t.querySelector('.ans');
-  return { t, heard: t.querySelector('.heard'), heardTxt: t.querySelector('.heard span'), ans, raw: '' };
+  return { t, heard: t.querySelector('.heard'), heardTxt: t.querySelector('.heard span'), ans, raw: '', label };
 }
 const turns = new Map();
 function showError(msg) {
   $('empty')?.remove();
   const d = document.createElement('div'); d.className = 'err'; d.textContent = msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-  $('feed').appendChild(d); scroll();
+  $('feed').appendChild(d); d.scrollIntoView({ block: 'nearest' });
 }
-function render(turn, { transcript, answer, done }) {
+// Section chips: long answers (DSA / STAR) get a row of buttons that jump straight to Brute force, Pseudocode, Code, etc.
+const SECTIONS = /^(short answer|formulas?|what the symbols mean|worked example|example|why it matters|clarifying questions?|brute[- ]force|better approach|optimal approach|optimal solution|algorithm|approach|pseudo-?code|code|dry run|complexity|situation|task|action|result)\s*(?::|$)/i;
+function decorate(ans) {
+  const secs = [];
+  ans.querySelectorAll(':scope > div, :scope > ul > li').forEach(el => {
+    const m = el.textContent.trim().match(SECTIONS);
+    if (m) { el.classList.add('sec'); secs.push({ el, name: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() }); }
+  });
+  if (secs.length < 3) return;
+  const nav = document.createElement('div'); nav.className = 'nav';
+  const mk = (label, fn, title) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; if (title) b.title = title; nav.appendChild(b); return b; };
+  mk('‹ Back', () => jumpSection(-1, ans), 'Previous section');
+  secs.forEach(({ el, name }) => mk(name, () => el.scrollIntoView({ block: 'start' })));
+  mk('Next ›', () => jumpSection(1, ans), 'Next section');
+  ans.prepend(nav); updateActive();
+}
+// Go to the next/previous section of an answer (default: the latest one on screen).
+function jumpSection(dir, ans) {
+  const f = $('feed'); ans = ans || [...f.querySelectorAll('.ans')].filter(a => !a.closest('[hidden]')).pop(); if (!ans) return;
+  const secs = [...ans.querySelectorAll('.sec')]; if (!secs.length) return;
+  const top = f.getBoundingClientRect().top, ys = secs.map(e => e.getBoundingClientRect().top - top);
+  const t = dir > 0 ? secs[ys.findIndex(y => y > 12)] : secs[ys.map(y => y < -12).lastIndexOf(true)];
+  t?.scrollIntoView({ block: 'start' });
+}
+// Highlight the chip of the section currently at the top of the window.
+function updateActive() {
+  const f = $('feed'), top = f.getBoundingClientRect().top;
+  f.querySelectorAll('.ans').forEach(ans => {
+    const nav = ans.querySelector('.nav'); if (!nav) return;
+    const secs = [...ans.querySelectorAll('.sec')], chips = [...nav.querySelectorAll('button')].slice(1, -1);
+    let cur = -1; secs.forEach((e, i) => { if (e.getBoundingClientRect().top - top <= 60) cur = i; });
+    chips.forEach((c, i) => c.classList.toggle('on', i === cur));
+  });
+}
+$('feed').addEventListener('scroll', () => requestAnimationFrame(updateActive));
+function render(turn, { transcript, answer, done, followup }) {
+  if (transcript || answer) turn.t.hidden = false;
+  // Scroll decision is made when the answer starts (that's when we know if it's a follow-up).
+  if (answer && !turn.t.dataset.scrolled) {
+    turn.t.dataset.scrolled = '1';
+    if (followup) { turn.ans.classList.add('fu'); offerFollowup(turn.t); }   // same topic as before: answer in place, don't move the screen
+    else turn.t.scrollIntoView({ block: 'start' });                           // new question: bring its answer into view
+  } // speculative turns stay invisible until there is something to show
   if (transcript !== undefined && transcript) { turn.heard.hidden = false; turn.heardTxt.textContent = transcript; }
   if (answer) {
     turn.raw = answer;
-    turn.ans.innerHTML = md(answer) + '<button class="copy">Copy</button>';
+    turn.ans.innerHTML = md(answer) + '<button class="copy">Copy</button>'; decorate(turn.ans);
     turn.ans.querySelector('.copy').onclick = () => { navigator.clipboard.writeText(turn.raw); };
   }
   if (done) {
     turn.ans.classList.remove('typing');
-    if (turn.heardTxt.textContent) history.push(turn.heardTxt.textContent);
+    if (turn.heardTxt.textContent && !turn.skipHist) { turn.histEntry = (turn.label === 'Heard' ? 'Interviewer: ' : 'Me: ') + turn.heardTxt.textContent; history.push(turn.histEntry); }
     if (!answer) { if (!transcript) turn.t.remove(); else turn.ans.remove(); } // nothing said / nothing to answer
     idleStatus();
   } else setStatus('Answering…', 'busy');
-  scroll();
 }
 api.on('chunk', msg => { const t = turns.get(msg.id); if (t) render(t, msg); });
 
@@ -225,52 +313,155 @@ function toB64(buf) {
 
 function sendUtterance(frames, rate) {
   const id = ++seq;
-  const turn = newTurn('Heard'); turns.set(id, turn);
+  const turn = newTurn('Heard'); turn.t.hidden = true; turns.set(id, turn);
   setStatus('Thinking…', 'busy');
-  api.processAudio({ id, b64: toB64(wav16(frames, rate)), history: history.slice(-12) })
+  api.processAudio({ id, b64: toB64(wav16(frames, rate)), history: history.slice(-6) })
     .catch(e => { turn.t.remove(); turns.delete(id); showError(e.message); idleStatus(); });
+  return { id, turn };
+}
+// Speech resumed after a pause → the request sent at that pause was for an unfinished sentence: drop it.
+let specTurn = null;
+function cancelSpec() {
+  if (!specTurn) return;
+  const { id, turn } = specTurn; specTurn = null;
+  api.cancel({ id }); turns.delete(id); turn.t.remove();
+  if (turn.histEntry) { const i = history.lastIndexOf(turn.histEntry); if (i >= 0) history.splice(i, 1); }
+  idleStatus();
 }
 
-/* ---------- Deepgram streaming STT (fast path) ---------- */
-let dg = null, dgPending = '';
-function connectDeepgram(key) {
-  const url = 'wss://api.deepgram.com/v1/listen?model=nova-3&encoding=linear16&sample_rate=16000&channels=1' +
-    '&interim_results=true&endpointing=250&utterance_end_ms=1000&smart_format=true';
-  const ws = new WebSocket(url, ['token', key]);
-  ws.binaryType = 'arraybuffer';
-  ws.onmessage = ev => {
-    let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.type === 'Results') {
-      const t = (m.channel?.alternatives?.[0]?.transcript || '').trim();
-      if (m.is_final && t) dgPending += (dgPending ? ' ' : '') + t;
-      const shown = m.is_final ? dgPending : (dgPending + ' ' + t).trim();
-      $('live').hidden = !shown; $('live').textContent = shown;
-      if (m.speech_final) commitDg();
-    } else if (m.type === 'UtteranceEnd') commitDg();
-  };
-  ws.onclose = ev => {
-    if (listening && dg === ws) {
-      if (ev.code === 1008 || ev.code === 4001) { showError('Deepgram rejected the API key.'); stop(); }
-      else setTimeout(() => { if (listening && dg === ws) dg = connectDeepgram(key); }, 500);
+/* ---------- Gemini Live streaming STT (fast path, uses the Gemini key) ---------- */
+// Audio is streamed continuously while people talk, so the words are ready the moment they stop.
+let dg = null, dgPending = '', liveEverReady = false;
+const LIVE_URL = k => `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(k)}`;
+function connectLive(key) {
+  const model = settings.liveModel || 'gemini-3.5-transcribe-live';
+  const ws = new WebSocket(LIVE_URL(key));
+  ws.ready = false;
+  ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + model, inputAudioTranscription: {},
+    realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: Math.max(300, settings.silenceMs || 700) } } } }));
+  ws.onmessage = async ev => {
+    let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch { return; }
+    if (m.setupComplete) { ws.ready = true; liveEverReady = true; return; }
+    const sc = m.serverContent; if (!sc) return;
+    const interim = sc.interimInputTranscription?.text;
+    if (interim) {
+      cancelSpec(); clearTimeout(dgTimer);                 // speech resumed: the earlier quick answer was for an unfinished question
+      const shown = (dgAccum + ' ' + interim).trim(); $('live').hidden = !shown; $('live').textContent = shown;
     }
+    const fin = sc.inputTranscription?.text;
+    if (fin) { dgPending = fin; commitDg(); }
+  };
+  ws.onclose = () => {
+    if (!listening || dg !== ws) return;
+    if (!liveEverReady) { dg = null; showError('Live transcription unavailable, using the slower clip mode.'); }
+    else setTimeout(() => { if (listening && dg === ws) dg = connectLive(key); }, 400);
   };
   return ws;
 }
+let dgAccum = '', dgTimer = null;
 function commitDg() {
   const text = dgPending.trim(); dgPending = ''; $('live').hidden = true;
-  if (text.split(/\s+/).length < 2 && text.length < 6) return; // ignore "uh", "ok"
-  const id = ++seq; const turn = newTurn('Heard'); turns.set(id, turn);
-  turn.heard.hidden = false; turn.heardTxt.textContent = text;
+  if (!dgAccum && text.split(/\s+/).length < 2 && text.length < 6) return; // ignore "uh", "ok"
+  if (!text) return;
+  dgAccum = (dgAccum + ' ' + text).trim();               // pieces of one question are joined together
+  cancelSpec();
+  const id = ++seq; const turn = newTurn('Heard'); turn.t.hidden = true; turns.set(id, turn);
+  turn.heard.hidden = false; turn.heardTxt.textContent = dgAccum;
+  specTurn = { id, turn };
   setStatus('Thinking…', 'busy');
-  api.answerText({ id, transcript: text, history: history.slice(-12) })
+  api.answerText({ id, transcript: dgAccum, history: history.slice(-6) })
     .catch(e => { turn.t.remove(); turns.delete(id); showError(e.message); idleStatus(); });
+  clearTimeout(dgTimer); dgTimer = setTimeout(() => { dgAccum = ''; specTurn = null; }, 1800); // quiet this long = question is finished
 }
 function sendPcm(f) {
-  if (!dg || dg.readyState !== 1) return;
+  if (!dg || dg.readyState !== 1 || !dg.ready) return;
   const b = new Int16Array(f.length);
-  for (let i = 0; i < f.length; i++) { const s = Math.max(-1, Math.min(1, f[i])); b[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
-  dg.send(b.buffer);
+  for (let i = 0; i < f.length; i++) { const x = Math.max(-1, Math.min(1, f[i])); b[i] = x < 0 ? x * 0x8000 : x * 0x7fff; }
+  dg.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(b.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
 }
+
+let micOn = false, micStream = null, micNode = null, micVad = null, muteNode = null, lastSys = 0;
+function paintMic() { $('micBtn').classList.toggle('on', micOn); $('micTxt').textContent = micOn ? 'Mic on' : 'Mic off'; }
+
+// Voice-activity detector. After `specMs` of quiet it calls onPause(frames) (a speculative "maybe they're done"); if speech resumes
+// before `finalMs` it calls onResume() and keeps growing the same utterance; after `finalMs` (or too long) it closes the utterance (onFinal).
+function makeVad(onPause, onResume, onFinal, specMs, finalMs) {
+  const RATE = 16000, frameMs = 1024 / RATE * 1000;
+  let noise = 0.004, speaking = false, silent = 0, voiced = 0, total = 0, pre = [], utter = [], sent = false;
+  return {
+    reset() { speaking = false; utter = []; pre = []; voiced = total = silent = 0; sent = false; },
+    push(f, rms) {
+      const loud = rms > Math.max(0.012, noise * 3.5);
+      if (!speaking) {
+        noise = noise * 0.97 + rms * 0.03;
+        pre.push(f); if (pre.length > 6) pre.shift();       // ~0.4s pre-roll so word starts aren't clipped
+        if (loud) { speaking = true; utter = [...pre]; pre = []; silent = 0; voiced = 1; total = utter.length; sent = false; }
+        return;
+      }
+      utter.push(f); total++;
+      if (loud) { voiced++; silent = 0; if (sent) { sent = false; onResume(); } } else silent += frameMs;
+      const tooLong = total * frameMs >= settings.maxUtterance * 1000;
+      const enough = voiced * frameMs >= 350;               // ignore clicks/blips
+      if (!sent && !loud && silent >= specMs && enough) { sent = true; onPause([...utter]); }
+      if (tooLong && !sent && enough) { sent = true; onPause([...utter]); }
+      if (silent >= finalMs || tooLong) { this.reset(); onFinal(); }
+    },
+  };
+}
+const rmsOf = f => { let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i] * f[i]; return Math.sqrt(sum / f.length); };
+
+// My own voice: transcribed only, shown as a "Me" bubble and kept as context. Never answered.
+// Utterances spoken close together are merged into one bubble so the feed doesn't fill up with fragments.
+let lastMe = null; // { el, span, text, time, entry }
+function sendMic(frames, rate) {
+  api.transcribeAudio({ b64: toB64(wav16(frames, rate)) }).then(text => {
+    text = (text || '').trim();
+    if (text.length < 3) return;
+    $('empty')?.remove();
+    const now = Date.now();
+    if (lastMe && now - lastMe.time < 12000 && lastMe.el.isConnected && lastMe.el === $('feed').lastElementChild) {
+      const i = history.lastIndexOf(lastMe.entry); if (i >= 0) history.splice(i, 1);
+      lastMe.text += ' ' + text; lastMe.span.textContent = lastMe.text;
+    } else {
+      const el = document.createElement('div'); el.className = 'turn';
+      el.innerHTML = '<div class="heard"><b>Me</b><span></span></div>';
+      $('feed').appendChild(el);
+      lastMe = { el, span: el.querySelector('span'), text, time: now };
+      lastMe.span.textContent = text;
+    }
+    lastMe.time = now; lastMe.entry = 'Me: ' + lastMe.text; history.push(lastMe.entry);
+  }).catch(e => showError(e.message));
+}
+
+async function applyMic() {
+  if (audioCtx && micOn && !micStream) {
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      micVad = makeVad(fr => sendMic(fr, 16000), () => {}, () => {}, 2200, 2200);
+      micNode = audioCtx.createScriptProcessor(1024, 1, 1);
+      audioCtx.createMediaStreamSource(micStream).connect(micNode); micNode.connect(muteNode);
+      micNode.onaudioprocess = e => {
+        if (!micOn) return;
+        const f = new Float32Array(e.inputBuffer.getChannelData(0));
+        if (performance.now() - lastSys < 600) { micVad.reset(); return; } // call audio leaking into the mic: ignore
+        micVad.push(f, rmsOf(f));
+      };
+    } catch (e) { showError('Mic unavailable: ' + e.message); micOn = false; }
+  }
+  if (!micOn) micVad?.reset();
+  micStream?.getAudioTracks().forEach(t => t.enabled = micOn);
+  paintMic();
+}
+function toggleMic() { micOn = !micOn; api.saveSettings({ useMic: micOn }); applyMic(); }
+$('micBtn').onclick = toggleMic;
+api.on('toggle-mic', toggleMic);
+api.on('ask-screen', () => {
+  const id = ++seq; const turn = newTurn('Screen'); turn.skipHist = true; turns.set(id, turn);
+  turn.heard.hidden = false; turn.heardTxt.textContent = 'Reading my screen…';
+  setStatus('Answering…', 'busy');
+  api.askScreen({ id, history: history.slice(-6) }).catch(e => { turn.t.remove(); showError(e.message); idleStatus(); });
+});
+api.on('ask-clipboard', text => { if (text && text.trim()) ask(text.trim()); else showError('Clipboard is empty.'); });
 
 async function start() {
   try {
@@ -281,65 +472,44 @@ async function start() {
     rawStream = sys;
     const RATE = 16000;
     audioCtx = new AudioContext({ sampleRate: RATE });
-    const mix = audioCtx.createGain();
-    audioCtx.createMediaStreamSource(sys).connect(mix);
-    if (settings.useMic) {
-      try { audioCtx.createMediaStreamSource(await navigator.mediaDevices.getUserMedia({ audio: true })).connect(mix); }
-      catch (e) { showError('Mic unavailable: ' + e.message); }
-    }
+    muteNode = audioCtx.createGain(); muteNode.gain.value = 0; muteNode.connect(audioCtx.destination);
 
-    const FRAME = 1024, frameMs = FRAME / RATE * 1000;
-    node = audioCtx.createScriptProcessor(FRAME, 1, 1);
-    const mute = audioCtx.createGain(); mute.gain.value = 0;
-    mix.connect(node); node.connect(mute); mute.connect(audioCtx.destination);
-
-    let noise = 0.004, speaking = false, silent = 0, voiced = 0, total = 0;
-    let pre = [], utter = [];
+    // System (call) audio: this is the only audio that gets answered.
+    const sysVad = makeVad(fr => { cancelSpec(); specTurn = sendUtterance(fr, RATE); }, cancelSpec, () => { specTurn = null; }, settings.silenceMs, 1800);
+    node = audioCtx.createScriptProcessor(1024, 1, 1);
+    audioCtx.createMediaStreamSource(sys).connect(node); node.connect(muteNode);
     node.onaudioprocess = e => {
       const f = new Float32Array(e.inputBuffer.getChannelData(0));
-      let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i] * f[i];
-      const rms = Math.sqrt(sum / f.length);
+      const rms = rmsOf(f);
       $('lvl').style.width = Math.min(100, rms * 600) + '%';
-      if (dg) { sendPcm(f); return; } // streaming STT: no local endpointing needed
-      const thr = Math.max(0.012, noise * 3.5);
-      const loud = rms > thr;
-      if (!speaking) {
-        noise = noise * 0.97 + rms * 0.03;
-        pre.push(f); if (pre.length > 6) pre.shift();       // ~0.4s pre-roll so word starts aren't clipped
-        if (loud) { speaking = true; utter = [...pre]; pre = []; silent = 0; voiced = 1; total = utter.length; }
-      } else {
-        utter.push(f); total++;
-        if (loud) { voiced++; silent = 0; } else silent += frameMs;
-        const tooLong = total * frameMs >= settings.maxUtterance * 1000;
-        if (silent >= settings.silenceMs || tooLong) {
-          const keep = voiced * frameMs >= 350;            // ignore clicks/blips
-          if (keep) sendUtterance(utter, RATE);
-          speaking = false; utter = []; voiced = 0; total = 0; silent = 0;
-        }
-      }
+      if (rms > 0.012) lastSys = performance.now();
+      if (dg && dg.ready) { sendPcm(f); return; } // live streaming STT: no local endpointing needed
+      sysVad.push(f, rms);
     };
     listening = true;
-    if (settings.deepgramKey) dg = connectDeepgram(settings.deepgramKey.trim());
+    await applyMic(); // my mic (if on): context only
+    if (settings.geminiKey) { liveEverReady = false; dg = connectLive(settings.geminiKey.trim()); }
     $('listen').classList.add('on'); $('listenTxt').textContent = 'Stop'; idleStatus();
   } catch (e) { showError(e.message); stop(); }
 }
 
 function stop() {
-  listening = false;
-  if (dg) { try { dg.send(JSON.stringify({ type: 'CloseStream' })); dg.close(); } catch {} dg = null; dgPending = ''; $('live').hidden = true; }
-  try { node && (node.onaudioprocess = null); } catch {}
+  listening = false; specTurn = null;
+  if (dg) { try { dg.close(); } catch {} dg = null; dgPending = ''; dgAccum = ''; clearTimeout(dgTimer); $('live').hidden = true; }
+  try { node && (node.onaudioprocess = null); micNode && (micNode.onaudioprocess = null); } catch {}
   rawStream?.getTracks().forEach(t => t.stop());
-  audioCtx?.close(); audioCtx = null; rawStream = null; node = null;
+  micStream?.getTracks().forEach(t => t.stop()); micStream = null; micNode = null; micVad = null;
+  audioCtx?.close(); audioCtx = null; rawStream = null; node = null; muteNode = null;
   $('lvl').style.width = '0'; $('listen').classList.remove('on'); $('listenTxt').textContent = 'Listen'; idleStatus();
 }
 
 function ask(text) {
   const id = ++seq; const turn = newTurn('You'); turns.set(id, turn);
   turn.heard.hidden = false; turn.heardTxt.textContent = text;
-  api.askText({ id, text, history: history.slice(-12) }).catch(e => { turn.t.remove(); showError(e.message); idleStatus(); });
+  api.askText({ id, text, history: history.slice(-6) }).catch(e => { turn.t.remove(); showError(e.message); idleStatus(); });
 }
 function askNow() {
-  const last = history.slice(-3).join(' ');
+  const last = history.filter(h => h.startsWith('Interviewer: ')).slice(-3).map(h => h.slice(13)).join(' ');
   if (!last) return showError('Nothing heard yet.');
   ask(last);
 }
@@ -349,10 +519,29 @@ $('btnClear').onclick = () => { $('feed').innerHTML = ''; history.length = 0; tu
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) { ask(e.target.value.trim()); e.target.value = ''; } });
 api.on('toggle-listen', () => listening ? stop() : start());
 api.on('ask-now', askNow);
+api.on('jump-section', dir => jumpSection(dir));
+// Previous / next / latest ANSWER (a whole turn), as opposed to sections inside one answer.
+function jumpAnswer(dir) {
+  const f = $('feed'), top = f.getBoundingClientRect().top;
+  const ts = [...f.querySelectorAll('.turn')].filter(t => !t.hidden && t.querySelector('.ans'));
+  if (!ts.length) return;
+  const ys = ts.map(t => t.getBoundingClientRect().top - top);
+  let t;
+  if (dir === 0) t = ts[ts.length - 1];
+  else if (dir > 0) t = ts[ys.findIndex(y => y > 30)] || ts[ts.length - 1];
+  else { const i = ys.map(y => y < -30).lastIndexOf(true); t = ts[i >= 0 ? i : 0]; }
+  t.scrollIntoView({ block: 'start' }); $('fu').hidden = true;
+}
+$('btnPrevA').onclick = () => jumpAnswer(-1);
+$('btnNextA').onclick = () => jumpAnswer(1);
+$('btnLatestA').onclick = () => jumpAnswer(0);
+api.on('jump-answer', dir => jumpAnswer(dir));
+api.on('scroll-by', dy => $('feed').scrollBy({ top: dy }));
+api.on('focus-input', () => $('q').focus());
 api.on('click-through', on => on ? setStatus('Click-through', 'busy') : idleStatus());
 
 /* ---------- settings ---------- */
-const fields = ['provider','geminiKey','deepgramKey','geminiModel','anthropicKey','claudeModel','silenceMs','maxUtterance','opacity','context'];
+const fields = ['provider','geminiKey','geminiModel','anthropicKey','claudeModel','silenceMs','maxUtterance','opacity','context','resume','job','stories','paper','projects'];
 const live = (id, out) => $(id).addEventListener('input', e => $(out).textContent = e.target.value);
 live('silenceMs', 'sm'); live('maxUtterance', 'mu'); live('opacity', 'op');
 $('btnSettings').onclick = async () => {
@@ -362,15 +551,16 @@ $('btnSettings').onclick = async () => {
   $('sm').textContent = settings.silenceMs; $('mu').textContent = settings.maxUtterance; $('op').textContent = settings.opacity;
   $('settings').classList.add('open');
 };
+$('fu').onclick = () => { fuTurn?.scrollIntoView({ block: 'start' }); $('fu').hidden = true; };
 $('btnBack').onclick = () => $('settings').classList.remove('open');
 $('btnSave').onclick = async () => {
   const s = {}; fields.forEach(f => s[f] = $(f).value);
   ['silenceMs','maxUtterance','opacity'].forEach(k => s[k] = +s[k]);
   s.useMic = $('useMic').checked;
-  await api.saveSettings(s); settings = { ...settings, ...s }; $('btnBack').click();
+  await api.saveSettings(s); settings = { ...settings, ...s }; micOn = s.useMic; paintMic(); $('btnBack').click();
   if (listening) { stop(); start(); }
 };
-api.getSettings().then(s => settings = s);
+api.getSettings().then(s => { settings = s; micOn = !!s.useMic; paintMic(); });
 </script>
 </body>
 </html>
